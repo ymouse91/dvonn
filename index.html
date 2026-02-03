@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#0b1220" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" sizes="192x192" href="./icon192.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon192.png">
+
+<title>DVONN (GIPF) – PC/iPad</title>
+
+<style>
+  :root{
+    --bg:#0b1220;
+    --panel:#0f1a2d;
+    --panel2:#0c1526;
+    --line:rgba(255,255,255,.12);
+    --muted:rgba(255,255,255,.72);
+    --text:#e9f0ff;
+    --good:#38d39f;
+    --warn:#ffcc66;
+    --bad:#ff6b6b;
+
+    --w:#f3f4f6;
+    --b:#111827;
+    --r:#e11d48;
+
+    --hl:rgba(56,211,159,.85);
+    --hl2:rgba(255,204,102,.85);
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; }
+  body{
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    color:var(--text);
+    background: radial-gradient(1200px 700px at 25% 10%, #172a44 0%, var(--bg) 55%, #070a0d 100%);
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  header{
+    padding:10px 14px 8px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+  }
+  .title{
+    display:flex; align-items:baseline; gap:10px;
+    font-weight:800; letter-spacing:.5px;
+  }
+  .title .big{ font-size:18px; }
+  .title .sub{ font-size:12px; color:var(--muted); font-weight:650; }
+  .badge{
+    font-size:12px;
+    padding:4px 10px;
+    border:1px solid var(--line);
+    background:rgba(255,255,255,.06);
+    border-radius:999px;
+    color:var(--muted);
+    white-space:nowrap;
+  }
+
+  /* Board area (top) */
+  #boardArea{
+    flex: 1 1 auto;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding: 6px 10px 10px;
+    min-height: 280px;
+  }
+  #boardWrap{
+    width:min(980px, 98vw);
+    height:min(560px, 62vh);
+    max-height: 72vh;
+    border-radius: 18px;
+    border:1px solid var(--line);
+    background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03));
+    box-shadow: 0 18px 50px rgba(0,0,0,.35);
+    position:relative;
+    overflow:hidden;
+  }
+  canvas{ display:block; width:100%; height:100%; }
+
+  /* Bottom panel (under board) */
+  #panel{
+    flex: 0 0 auto;
+    border-top:1px solid var(--line);
+    background: linear-gradient(180deg, rgba(15,26,45,.94), rgba(12,21,38,.94));
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+  }
+
+  .row{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom: 8px;
+  }
+  .row:last-child{ margin-bottom:0; }
+
+  .pill{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    border:1px solid var(--line);
+    background: rgba(255,255,255,.06);
+    padding:8px 10px;
+    border-radius: 12px;
+    min-height: 40px;
+  }
+  .pill strong{ font-weight:800; }
+  .pill .muted{ color:var(--muted); font-weight:650; }
+  .pill .tiny{ font-size:12px; color:var(--muted); }
+
+  .btnRow{ display:flex; gap:10px; flex-wrap:wrap; }
+  button{
+    appearance:none;
+    border:1px solid var(--line);
+    background: rgba(255,255,255,.08);
+    color:var(--text);
+    padding:10px 12px;
+    border-radius: 12px;
+    font-weight:800;
+    letter-spacing:.2px;
+    cursor:pointer;
+    min-height:40px;
+  }
+  button:hover{ background: rgba(255,255,255,.12); }
+  button:active{ transform: translateY(1px); }
+  button.primary{ border-color: rgba(56,211,159,.45); }
+  button.danger{ border-color: rgba(255,107,107,.45); }
+  button:disabled{ opacity:.45; cursor:not-allowed; transform:none; }
+
+  #status{
+    flex: 1 1 420px;
+    font-weight:750;
+  }
+  #status.good{ color: var(--good); }
+  #status.warn{ color: var(--warn); }
+  #status.bad{ color: var(--bad); }
+
+  .counts{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+    align-items:center;
+  }
+  .chip{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    border:1px solid var(--line);
+    background: rgba(255,255,255,.06);
+    padding:8px 10px;
+    border-radius: 12px;
+    min-height: 40px;
+    font-weight:800;
+  }
+  .dot{
+    width:14px; height:14px; border-radius:999px;
+    border:1px solid rgba(255,255,255,.25);
+    box-shadow: inset 0 0 0 2px rgba(0,0,0,.25);
+  }
+  .dot.w{ background: var(--w); }
+  .dot.b{ background: var(--b); }
+  .dot.r{ background: var(--r); }
+
+  /* Modal */
+  #modalBackdrop{
+    position:fixed;
+    inset:0;
+    background: rgba(0,0,0,.6);
+    display:none;
+    align-items:center;
+    justify-content:center;
+    padding: 16px;
+    z-index: 50;
+  }
+  #modal{
+    width:min(860px, 96vw);
+    max-height: min(80vh, 760px);
+    overflow:auto;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(15,26,45,.98), rgba(10,18,32,.98));
+    box-shadow: 0 28px 80px rgba(0,0,0,.55);
+  }
+  #modal header{
+    padding: 12px 14px;
+    border-bottom:1px solid var(--line);
+  }
+  #modal .content{
+    padding: 12px 14px 14px;
+    color: rgba(255,255,255,.86);
+    line-height: 1.35;
+    font-weight: 620;
+  }
+  #modal .content h3{ margin: 10px 0 6px; color: var(--text); }
+  #modal .content ul{ margin: 6px 0 10px 18px; }
+  #modalClose{
+    padding:8px 10px;
+  }
+
+  @media (max-width: 520px){
+    #boardWrap{ height: min(54vh, 520px); }
+    header{ padding:10px 12px 6px; }
+  }
+</style>
+</head>
+
+<body>
+<header>
+  <div class="title">
+    <div class="big">DVONN</div>
+    <div class="sub">GIPF-projekti · PC/iPad</div>
+  </div>
+  <div class="badge" id="topInfo">Valmis</div>
+</header>
+
+<div id="boardArea">
+  <div id="boardWrap" aria-label="DVONN board">
+    <canvas id="cv"></canvas>
+  </div>
+</div>
+
+<div id="panel">
+  <div class="row">
+    <div class="pill" style="flex:1 1 460px;">
+      <div><strong>Vuoro:</strong> <span class="muted" id="turnVal">–</span></div>
+      <div class="tiny" style="margin-left:auto;" id="phaseVal">–</div>
+    </div>
+
+    <div class="pill" style="flex:1 1 520px;">
+      <div id="status">–</div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="btnRow">
+	      <button id="btnRules">Säännöt</button>
+		        <button id="btnHints" class="primary">Korostukset: ON</button>
+
+      <button id="btnRandom" class="danger">Arvo lauta</button>
+
+
+      <button id="btnNew" class="danger">Uusi peli</button>
+
+    </div>
+
+    <div class="counts">
+		        <button id="btnUndo" class="danger">Peru</button>
+      <div class="chip" title="Valkoisen asettamatta olevat palat (vaihe 1)">
+        <span class="dot w"></span> W: <span id="wLeft">0</span>
+      </div>
+      <div class="chip" title="Mustan asettamatta olevat palat (vaihe 1)">
+        <span class="dot b"></span> B: <span id="bLeft">0</span>
+      </div>
+      <div class="chip" title="Punaiset DVONN-palat jäljellä asettelussa">
+        <span class="dot r"></span> DVONN: <span id="rLeft">0</span>
+      </div>
+      <div class="chip" title="Hallittujen palojen määrä (vaihe 2 ja loppu)">
+        <span class="dot w"></span><span class="dot b" style="margin-left:-6px;"></span>
+        Palat: <span id="scoreNow">–</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Rules modal -->
+<div id="modalBackdrop" role="dialog" aria-modal="true">
+  <div id="modal">
+    <header>
+      <div class="title">
+        <div class="big">DVONN – säännöt</div>
+        <div class="sub">tiivistelmä</div>
+      </div>
+      <button id="modalClose">Sulje</button>
+    </header>
+    <div class="content">
+      <h3>Vaihe 1 – Asettelu</h3>
+      <ul>
+        <li>Lauta alkaa tyhjänä. Asetetaan yksi pala vuorotellen.</li>
+        <li>Ensin asetetaan 3 punaista DVONN-palaa vuorotellen: Valkoinen, Musta, Valkoinen.</li>
+        <li>Sitten asetetaan omat värit vuorotellen alkaen Mustasta.</li>
+        <li>Palan saa asettaa mille tahansa vapaalle paikalle.</li>
+      </ul>
+
+      <h3>Vaihe 2 – Pinoaminen</h3>
+      <ul>
+        <li>Sama pelaaja, joka aloitti vaiheen 1, aloittaa myös vaiheen 2 (ja pelaa heti uudelleen viimeisen asettelun jälkeen).</li>
+        <li>Pinoa saa siirtää vain, jos sen päällimmäinen pala on oma väri.</li>
+        <li>Yksittäinen pala liikkuu 1 askeleen, pino liikkuu täsmälleen pinon korkeuden verran – aina suorassa linjassa.</li>
+        <li>Siirto ei saa päättyä tyhjään paikkaan, mutta tyhjien yli saa “hypätä” (askeleet lasketaan).</li>
+        <li>Kaikilta 6 sivulta ympäröityä pinoa ei saa siirtää.</li>
+        <li>Yksittäistä punaista DVONN-palaa ei saa siirtää, mutta DVONN voi olla pinossa ja silloin pinoa saa siirtää normaalisti.</li>
+      </ul>
+
+      <h3>Irtoaminen</h3>
+      <ul>
+        <li>Siirron jälkeen kaikki pinot, joilla ei ole yhteyttä (ketjua) yhteenkään DVONN-palaan, poistetaan laudalta heti.</li>
+        <li>DVONN-palalla on aina yhteys itseensä, joten punaiset pysyvät pelissä loppuun asti.</li>
+      </ul>
+
+      <h3>Pelin loppu</h3>
+      <ul>
+        <li>Jos pelaaja ei voi siirtää, vuoro siirtyy toiselle, joka jatkaa kunnes ei voi enää. Jos siirtoja tulee myöhemmin mahdolliseksi, on pelattava.</li>
+        <li>Lopussa voittaa se, joka hallitsee eniten paloja (summa kaikista hallituista pinoista).</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   DVONN (GIPF) – single-file index.html
+   Board shape: 5 rows (9,10,11,10,9) = 49.
+   Correct skew:
+     const ROW_QSTART = [-2, -3, -4, -4, -4]; // r=-2..+2
+========================================================= */
+
+(function(){
+  "use strict";
+
+  // ---------- DOM ----------
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+
+  const topInfo = document.getElementById("topInfo");
+  const turnVal = document.getElementById("turnVal");
+  const phaseVal = document.getElementById("phaseVal");
+  const statusEl = document.getElementById("status");
+
+  const wLeftEl = document.getElementById("wLeft");
+  const bLeftEl = document.getElementById("bLeft");
+  const rLeftEl = document.getElementById("rLeft");
+  const scoreNowEl = document.getElementById("scoreNow");
+
+  const btnUndo   = document.getElementById("btnUndo");
+  const btnRandom = document.getElementById("btnRandom");
+  const btnHints  = document.getElementById("btnHints");
+  const btnRules  = document.getElementById("btnRules");
+  const btnNew    = document.getElementById("btnNew");
+
+  const modalBackdrop = document.getElementById("modalBackdrop");
+  const modalClose = document.getElementById("modalClose");
+
+  // ---------- Constants ----------
+  function getCss(varName){
+    return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+  }
+  const COLORS = {
+    W: getCss("--w"),
+    B: getCss("--b"),
+    R: getCss("--r"),
+    hl: getCss("--hl"),
+    hl2: getCss("--hl2")
+  };
+
+  // DVONN board: 5 rows with lengths 9,10,11,10,9 => 49 total
+  // r = -2..+2 (top..bottom)
+  const ROW_LENS   = [9, 10, 11, 10, 9];
+  const ROW_QSTART = [-2, -3, -4, -4, -4]; // r=-2..+2
+
+  // axial directions (pointy)
+  const DIRS = [
+    {dq: 1, dr: 0},
+    {dq:-1, dr: 0},
+    {dq: 0, dr: 1},
+    {dq: 0, dr:-1},
+    {dq: 1, dr:-1},
+    {dq:-1, dr: 1}
+  ];
+
+  const PHASE = { PLACE:"PLACE", STACK:"STACK", OVER:"OVER" };
+
+  let showHints = true;
+  let state = null;
+  let geo = null;
+
+  // Undo history (snapshots BEFORE each STACK move)
+  let history = [];
+
+  // ---------- Helpers ----------
+  function setStatus(text, kind){
+    statusEl.textContent = text;
+    statusEl.classList.remove("good","warn","bad");
+    if(kind) statusEl.classList.add(kind);
+  }
+  function nameOf(p){ return (p==="W") ? "Valkoinen" : (p==="B") ? "Musta" : "–"; }
+  function pieceName(p){
+    if(p==="R") return "DVONN";
+    if(p==="W") return "valkoinen";
+    return "musta";
+  }
+  function coordKey(q,r){ return q + "," + r; }
+
+  function stackOwner(stack){
+    if(!stack || stack.length===0) return null;
+    const top = stack[stack.length-1];
+    return (top==="W"||top==="B") ? top : null; // red is never an owner
+  }
+  function hasDVONN(stack){
+    if(!stack || stack.length===0) return false;
+    for(const x of stack) if(x==="R") return true;
+    return false;
+  }
+
+  function cloneStacks(stacks){
+    return stacks.map(s => s.slice());
+  }
+  function pushSnapshot(){
+    history.push({
+      phase: state.phase,
+      current: state.current,
+      consecutiveNoMove: state.consecutiveNoMove,
+      stacks: cloneStacks(state.stacks)
+    });
+  }
+  function undoLastMove(){
+    if(history.length===0) return false;
+    const snap = history.pop();
+
+    state.phase = snap.phase;
+    state.current = snap.current;
+    state.consecutiveNoMove = snap.consecutiveNoMove;
+    state.stacks = cloneStacks(snap.stacks);
+
+    state.selectedId = null;
+    state.legalTargets.clear();
+
+    // jos undo tehtiin pelin päätyttyä, palataan pinoamisvaiheeseen
+    if(state.phase === PHASE.OVER) state.phase = PHASE.STACK;
+
+    updateUI();
+    draw();
+    setStatus(`Peruttu. Vuoro: ${nameOf(state.current)}.`, "good");
+    return true;
+  }
+
+  function shuffle(arr){
+    for(let i=arr.length-1;i>0;i--){
+      const j = (Math.random()*(i+1))|0;
+      [arr[i],arr[j]] = [arr[j],arr[i]];
+    }
+    return arr;
+  }
+
+  // ---------- Build board coords ----------
+  function buildBoardPositions(){
+    const positions = [];
+    const posByKey = new Map();
+
+    let id = 0;
+    for(let row=0; row<ROW_LENS.length; row++){
+      const r = row - 2; // -2..+2
+      const L = ROW_LENS[row];
+      const qStart = ROW_QSTART[row];
+      const qEndExclusive = qStart + L;
+
+      for(let q=qStart; q<qEndExclusive; q++){
+        const pos = { id, q, r };
+        positions.push(pos);
+        posByKey.set(coordKey(q,r), id);
+        id++;
+      }
+    }
+
+    const neighbors = Array.from({length:positions.length}, ()=>[]);
+    for(const p of positions){
+      const arr = neighbors[p.id];
+      for(const d of DIRS){
+        const nid = posByKey.get(coordKey(p.q + d.dq, p.r + d.dr));
+        if(nid !== undefined) arr.push(nid);
+      }
+    }
+
+    return { positions, posByKey, neighbors };
+  }
+
+  // ---------- Placement order ----------
+  function buildPlacementSequence(){
+    // 49 = 3R + 23W + 23B
+    const seq = [];
+    // DVONN: W, B, W
+    seq.push({player:"W", piece:"R"});
+    seq.push({player:"B", piece:"R"});
+    seq.push({player:"W", piece:"R"});
+
+    // then alternate starting with Black
+    let p = "B";
+    let bCount=0, wCount=0;
+    while(seq.length < 49){
+      if(p==="B"){
+        if(bCount < 23){ seq.push({player:"B", piece:"B"}); bCount++; }
+        else           { seq.push({player:"W", piece:"W"}); wCount++; }
+      }else{
+        if(wCount < 23){ seq.push({player:"W", piece:"W"}); wCount++; }
+        else           { seq.push({player:"B", piece:"B"}); bCount++; }
+      }
+      p = (p==="B") ? "W" : "B";
+    }
+    return seq;
+  }
+
+  // ---------- Game setup ----------
+  function newGame(){
+    const board = buildBoardPositions();
+    const stacks = Array.from({length:board.positions.length}, ()=>[]);
+
+    state = {
+      phase: PHASE.PLACE,
+      starter: "W",           // vaihe 2 aloittaja
+      current: null,          // PLACE-vaiheessa ohjataan sequence:lla
+      placementSeq: buildPlacementSequence(),
+      placeIndex: 0,
+
+      selectedId: null,
+      legalTargets: new Set(),
+
+      consecutiveNoMove: 0,
+
+      board,
+      stacks
+    };
+
+    history = [];
+    geo = null;
+
+    resizeAndLayout();
+    updateUI();
+    setStatus("Aseta DVONN (Valkoinen).", "good");
+    draw();
+  }
+
+  function syncCounts(){
+    const remain = state.placementSeq.slice(state.placeIndex);
+    let w=0,b=0,r=0;
+    for(const s of remain){
+      if(s.piece==="W") w++;
+      else if(s.piece==="B") b++;
+      else r++;
+    }
+    wLeftEl.textContent = String(w);
+    bLeftEl.textContent = String(b);
+    rLeftEl.textContent = String(r);
+  }
+
+  function randomizeBoardAndStart(){
+    history = [];
+    state.selectedId = null;
+    state.legalTargets.clear();
+
+    const bag = [];
+    for(let i=0;i<3;i++) bag.push("R");
+    for(let i=0;i<23;i++) bag.push("W");
+    for(let i=0;i<23;i++) bag.push("B");
+    shuffle(bag);
+
+    for(let i=0;i<state.stacks.length;i++){
+      state.stacks[i] = [bag[i]];
+    }
+
+    state.phase = PHASE.STACK;
+    state.current = "W";
+    state.consecutiveNoMove = 0;
+
+    updateUI();
+    draw();
+    setStatus("Lauta arvottu. Valkoinen aloittaa pinoamisen.", "good");
+    maybeAutoPassOrEnd();
+  }
+
+  // ---------- Move rules ----------
+  function isOccupied(id){ return state.stacks[id].length > 0; }
+
+  function isSurrounded(id){
+    const nbs = state.board.neighbors[id];
+    if(nbs.length < 6) return false;
+    for(const nid of nbs){
+      if(!isOccupied(nid)) return false;
+    }
+    return true;
+  }
+
+  function legalMovesFrom(id){
+    const stack = state.stacks[id];
+    if(!stack.length) return [];
+    if(isSurrounded(id)) return [];
+
+    // single DVONN cannot move
+    if(stack.length===1 && stack[0]==="R") return [];
+
+    const owner = stackOwner(stack);
+    if(owner !== state.current) return [];
+
+    const dist = stack.length;
+    const res = [];
+    const p = state.board.positions[id];
+
+    for(const d of DIRS){
+      let q = p.q, r = p.r;
+      let lastId = id;
+
+      for(let step=1; step<=dist; step++){
+        q += d.dq; r += d.dr;
+        const nid = state.board.posByKey.get(coordKey(q,r));
+        if(nid === undefined){ lastId = null; break; }
+        lastId = nid;
+      }
+      if(lastId === null) continue;
+
+      // must end on occupied (can cross empties implicitly by counting steps)
+      if(isOccupied(lastId)) res.push(lastId);
+    }
+    return res;
+  }
+
+  function allLegalMovesFor(player){
+    const moves = [];
+    const prev = state.current;
+    state.current = player;
+    try{
+      for(let id=0; id<state.stacks.length; id++){
+        const stack = state.stacks[id];
+        if(!stack.length) continue;
+        const owner = stackOwner(stack);
+        if(owner !== player) continue;
+        const targets = legalMovesFrom(id);
+        if(targets.length) moves.push({from:id, targets});
+      }
+    } finally {
+      state.current = prev;
+    }
+    return moves;
+  }
+
+  function moveStack(fromId, toId){
+    const moving = state.stacks[fromId];
+    if(!moving.length) return false;
+
+    state.stacks[toId].push(...moving);
+    state.stacks[fromId] = [];
+
+    pruneDisconnected();
+
+    state.selectedId = null;
+    state.legalTargets.clear();
+    return true;
+  }
+
+  function pruneDisconnected(){
+    const n = state.stacks.length;
+    const seen = new Array(n).fill(false);
+    const q = [];
+
+    // start BFS from any occupied cell that contains a DVONN piece (R anywhere in stack)
+    for(let i=0;i<n;i++){
+      if(state.stacks[i].length && hasDVONN(state.stacks[i])){
+        seen[i]=true;
+        q.push(i);
+      }
+    }
+
+    while(q.length){
+      const v = q.shift();
+      for(const nb of state.board.neighbors[v]){
+        if(seen[nb]) continue;
+        if(!state.stacks[nb].length) continue;
+        seen[nb]=true;
+        q.push(nb);
+      }
+    }
+
+    // remove every occupied not seen
+    for(let i=0;i<n;i++){
+      if(state.stacks[i].length && !seen[i]){
+        state.stacks[i] = [];
+      }
+    }
+  }
+
+  function computeControlledCounts(){
+    let w=0,b=0;
+    for(const stack of state.stacks){
+      if(!stack.length) continue;
+      const owner = stackOwner(stack);
+      if(owner==="W") w += stack.length;
+      else if(owner==="B") b += stack.length;
+    }
+    return {w,b};
+  }
+
+  // ---------- Phase / UI ----------
+  function updateUI(){
+    if(state.phase === PHASE.OVER) topInfo.textContent = "Peli päättynyt";
+    else if(state.phase === PHASE.PLACE) topInfo.textContent = "Asettelu";
+    else topInfo.textContent = "Pinoaminen";
+
+    if(state.phase===PHASE.PLACE) phaseVal.textContent = "Vaihe 1: Asettelu";
+    else if(state.phase===PHASE.STACK) phaseVal.textContent = "Vaihe 2: Pinoaminen";
+    else phaseVal.textContent = "Loppu";
+
+    if(state.phase===PHASE.PLACE){
+      const step = state.placementSeq[state.placeIndex];
+      if(step){
+        state.current = step.player;
+        turnVal.textContent = nameOf(step.player);
+      }else{
+        turnVal.textContent = "–";
+      }
+      syncCounts();
+      scoreNowEl.textContent = "–";
+    }else if(state.phase===PHASE.STACK){
+      turnVal.textContent = nameOf(state.current);
+      wLeftEl.textContent = "–";
+      bLeftEl.textContent = "–";
+      rLeftEl.textContent = "–";
+      const c = computeControlledCounts();
+      scoreNowEl.textContent = `W ${c.w} / B ${c.b}`;
+    }else{
+      turnVal.textContent = "–";
+      wLeftEl.textContent = "–";
+      bLeftEl.textContent = "–";
+      rLeftEl.textContent = "–";
+      const c = computeControlledCounts();
+      scoreNowEl.textContent = `W ${c.w} / B ${c.b}`;
+    }
+
+    btnUndo.disabled = (history.length === 0);
+    btnHints.disabled = (state.phase === PHASE.OVER);
+  }
+
+  function maybeAutoPassOrEnd(){
+    if(state.phase !== PHASE.STACK) return;
+
+    const moves = allLegalMovesFor(state.current);
+    if(moves.length){
+      state.consecutiveNoMove = 0;
+      setStatus(`Valitse siirrettävä oma pino (${nameOf(state.current)}).`, "good");
+      return;
+    }
+
+    // no moves -> pass
+    state.consecutiveNoMove++;
+    const other = (state.current==="W") ? "B" : "W";
+
+    if(state.consecutiveNoMove >= 2){
+      endGame();
+      return;
+    }
+
+    setStatus(`${nameOf(state.current)} ei voi siirtää → vuoro siirtyy (${nameOf(other)}).`, "warn");
+    state.current = other;
+    updateUI();
+    draw();
+
+    maybeAutoPassOrEnd();
+  }
+
+  function endGame(){
+    state.phase = PHASE.OVER;
+    state.selectedId = null;
+    state.legalTargets.clear();
+
+    const c = computeControlledCounts();
+    let msg;
+    if(c.w > c.b) msg = `Peli päättyi. Valkoinen voittaa: W ${c.w} – B ${c.b}.`;
+    else if(c.b > c.w) msg = `Peli päättyi. Musta voittaa: B ${c.b} – W ${c.w}.`;
+    else msg = `Peli päättyi tasan: W ${c.w} – B ${c.b}.`;
+
+    setStatus(msg, "good");
+    updateUI();
+    draw();
+  }
+
+  // ---------- Input ----------
+  function onBoardClick(px, py){
+    if(state.phase === PHASE.OVER) return;
+
+    const hit = hitTest(px, py);
+    if(hit == null) return;
+
+    if(state.phase === PHASE.PLACE) handlePlace(hit);
+    else if(state.phase === PHASE.STACK) handleStackClick(hit);
+  }
+
+  function handlePlace(id){
+    const step = state.placementSeq[state.placeIndex];
+    if(!step) return;
+
+    if(isOccupied(id)){
+      setStatus("Tuo paikka on varattu.", "warn");
+      return;
+    }
+
+    state.stacks[id] = [step.piece];
+    state.placeIndex++;
+
+    if(state.placeIndex >= state.placementSeq.length){
+      state.phase = PHASE.STACK;
+      state.current = state.starter; // starter starts phase 2
+      state.consecutiveNoMove = 0;
+
+      history = [];
+      state.selectedId = null;
+      state.legalTargets.clear();
+
+      updateUI();
+      draw();
+      setStatus(`Asettelu valmis. ${nameOf(state.current)} aloittaa pinoamisen.`, "good");
+      maybeAutoPassOrEnd();
+      return;
+    }
+
+    updateUI();
+    draw();
+
+    const next = state.placementSeq[state.placeIndex];
+    setStatus(`Aseta ${pieceName(next.piece)} (${nameOf(next.player)}).`, "good");
+  }
+
+  function handleStackClick(id){
+    if(state.selectedId === null){
+      const stack = state.stacks[id];
+      if(!stack.length){
+        setStatus("Valitse oma pino (ei tyhjää).", "warn");
+        return;
+      }
+
+      const owner = stackOwner(stack);
+      if(owner !== state.current){
+        setStatus("Vain oman värin pinoa saa siirtää.", "warn");
+        return;
+      }
+
+      const targets = legalMovesFrom(id);
+      if(!targets.length){
+        setStatus("Tällä pinolla ei ole laillisia siirtoja.", "warn");
+        return;
+      }
+
+      state.selectedId = id;
+      state.legalTargets = new Set(targets);
+      updateUI();
+      draw();
+      setStatus("Valitse kohdepino (korostettu).", "good");
+      return;
+    }
+
+    if(id === state.selectedId){
+      state.selectedId = null;
+      state.legalTargets.clear();
+      updateUI();
+      draw();
+      setStatus(`Valitse siirrettävä oma pino (${nameOf(state.current)}).`, "good");
+      return;
+    }
+
+    if(!state.legalTargets.has(id)){
+      setStatus("Ei laillinen kohde. Valitse korostettu kohde.", "warn");
+      return;
+    }
+
+    // snapshot BEFORE move so undo returns exactly (including disconnected removals)
+    pushSnapshot();
+
+    const from = state.selectedId;
+    moveStack(from, id);
+
+    // switch turn
+    state.current = (state.current==="W") ? "B" : "W";
+    updateUI();
+    draw();
+
+    maybeAutoPassOrEnd();
+  }
+
+  // ---------- Drawing / geometry ----------
+  function resizeAndLayout(){
+    const rect = cv.getBoundingClientRect();
+    const dpr = Math.max(1, Math.floor(window.devicePixelRatio || 1));
+    cv.width = Math.floor(rect.width * dpr);
+    cv.height = Math.floor(rect.height * dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+
+    geo = computeGeometry(rect.width, rect.height);
+    draw();
+  }
+
+  function computeGeometry(w, h){
+    const positions = state.board.positions;
+
+    // axial -> pixel (pointy)
+    const SQ3 = Math.sqrt(3);
+    let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+
+    const ptsUnit = positions.map(p=>{
+      const x = (SQ3 * p.q + (SQ3/2)*p.r);
+      const y = (1.5 * p.r);
+      minX = Math.min(minX,x); maxX=Math.max(maxX,x);
+      minY = Math.min(minY,y); maxY=Math.max(maxY,y);
+      return {id:p.id, x, y};
+    });
+
+    const pad = 32;
+    const spanX = (maxX - minX) || 1;
+    const spanY = (maxY - minY) || 1;
+    const scale = Math.min((w - pad*2)/spanX, (h - pad*2)/spanY) * 0.92;
+
+    const cx = w/2, cy = h/2;
+    const centers = new Array(positions.length);
+    const midX = (minX+maxX)/2;
+    const midY = (minY+maxY)/2;
+
+    for(const u of ptsUnit){
+      centers[u.id] = {
+        x: cx + (u.x - midX) * scale,
+        y: cy + (u.y - midY) * scale
+      };
+    }
+
+    // estimate radius from neighbor spacing
+    let neighborDist = Infinity;
+    for(let i=0;i<positions.length;i++){
+      const p = positions[i];
+      const nid = state.board.posByKey.get(coordKey(p.q+1,p.r));
+      if(nid!==undefined){
+        const a = centers[i], b = centers[nid];
+        neighborDist = Math.min(neighborDist, Math.hypot(a.x-b.x, a.y-b.y));
+      }
+    }
+    if(!isFinite(neighborDist)) neighborDist = 50;
+    const rad = Math.max(10, Math.min(22, neighborDist*0.24));
+
+    return { centers, rad };
+  }
+
+  function draw(){
+    if(!geo) return;
+    const rect = cv.getBoundingClientRect();
+    ctx.clearRect(0,0,rect.width,rect.height);
+
+    // edges
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255,255,255,.12)";
+    for(let id=0; id<state.board.positions.length; id++){
+      const c1 = geo.centers[id];
+      for(const nb of state.board.neighbors[id]){
+        if(nb < id) continue;
+        const c2 = geo.centers[nb];
+        ctx.beginPath();
+        ctx.moveTo(c1.x, c1.y);
+        ctx.lineTo(c2.x, c2.y);
+        ctx.stroke();
+      }
+    }
+
+    // targets highlight
+    if(showHints && state.phase===PHASE.STACK && state.selectedId!==null){
+      for(const tid of state.legalTargets){
+        const c = geo.centers[tid];
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, geo.rad*1.35, 0, Math.PI*2);
+        ctx.fillStyle = "rgba(56,211,159,.18)";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = COLORS.hl;
+        ctx.stroke();
+      }
+    }
+
+    // selection ring
+    if(state.phase===PHASE.STACK && state.selectedId!==null){
+      const c = geo.centers[state.selectedId];
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, geo.rad*1.55, 0, Math.PI*2);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = COLORS.hl2;
+      ctx.stroke();
+    }
+
+    // nodes + stacks
+    for(let id=0; id<state.board.positions.length; id++){
+      const c = geo.centers[id];
+      const stack = state.stacks[id];
+      const occupied = stack.length>0;
+
+      // base node
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, geo.rad, 0, Math.PI*2);
+      ctx.fillStyle = occupied ? "rgba(0,0,0,.22)" : "rgba(255,255,255,.06)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = occupied ? "rgba(255,255,255,.18)" : "rgba(255,255,255,.12)";
+      ctx.stroke();
+
+      if(!occupied) continue;
+
+      // top color disc
+      const top = stack[stack.length-1];
+      const fill = (top==="W") ? COLORS.W : (top==="B") ? COLORS.B : COLORS.R;
+
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, geo.rad*0.86, 0, Math.PI*2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(255,255,255,.18)";
+      ctx.stroke();
+
+      // DVONN marker if stack contains R but top isn't R
+      if(hasDVONN(stack) && top!=="R"){
+        ctx.beginPath();
+        ctx.arc(c.x + geo.rad*0.48, c.y - geo.rad*0.48, geo.rad*0.22, 0, Math.PI*2);
+        ctx.fillStyle = COLORS.R;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(255,255,255,.35)";
+        ctx.stroke();
+      }
+
+      // height text
+      ctx.font = `800 ${Math.round(geo.rad*0.95)}px system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const txt = String(stack.length);
+      const textColor = (top==="B") ? "rgba(255,255,255,.92)" : "rgba(0,0,0,.85)";
+      ctx.fillStyle = textColor;
+      ctx.fillText(txt, c.x, c.y);
+    }
+  }
+
+  function hitTest(px, py){
+    if(!geo) return null;
+    const r = geo.rad * 1.15;
+    let best = null, bestD = Infinity;
+    for(let id=0; id<geo.centers.length; id++){
+      const c = geo.centers[id];
+      const d = Math.hypot(px - c.x, py - c.y);
+      if(d < r && d < bestD){ bestD=d; best=id; }
+    }
+    return best;
+  }
+
+  // ---------- Events ----------
+  cv.addEventListener("pointerdown", (e)=>{
+    const rect = cv.getBoundingClientRect();
+    onBoardClick(e.clientX - rect.left, e.clientY - rect.top);
+  });
+
+  window.addEventListener("resize", resizeAndLayout);
+
+  btnUndo.addEventListener("click", ()=>{
+    if(!undoLastMove()){
+      setStatus("Ei peruttavaa siirtoa.", "warn");
+    }
+  });
+
+  btnRandom.addEventListener("click", ()=>{
+    randomizeBoardAndStart();
+  });
+
+  btnHints.addEventListener("click", ()=>{
+    if(state.phase===PHASE.OVER) return;
+    showHints = !showHints;
+    btnHints.textContent = showHints ? "Korostukset: ON" : "Korostukset: OFF";
+    draw();
+  });
+
+  btnRules.addEventListener("click", ()=>{ modalBackdrop.style.display = "flex"; });
+  modalClose.addEventListener("click", ()=>{ modalBackdrop.style.display = "none"; });
+  modalBackdrop.addEventListener("pointerdown", (e)=>{
+    if(e.target === modalBackdrop) modalBackdrop.style.display = "none";
+  });
+
+  btnNew.addEventListener("click", ()=>{
+    newGame();
+  });
+
+/* SERVICE WORKER */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('./service-worker.js')
+      .catch(err => console.warn('Service workerin rekisteröinti epäonnistui:', err));
+  });
+}
+
+  // ---------- Boot ----------
+  newGame();
+
+})();
+</script>
+</body>
+</html>
