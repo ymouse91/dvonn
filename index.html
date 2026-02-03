@@ -119,6 +119,14 @@
   .pill .muted{ color:var(--muted); font-weight:650; }
   .pill .tiny{ font-size:12px; color:var(--muted); }
 
+/* AI checkbox inside pill */
+.pill input[type="checkbox"]{
+  width:18px;
+  height:18px;
+  accent-color: rgba(56,211,159,.85);
+}
+
+
   .btnRow{ display:flex; gap:10px; flex-wrap:wrap; }
   button{
     appearance:none;
@@ -138,10 +146,15 @@
   button.danger{ border-color: rgba(255,107,107,.45); }
   button:disabled{ opacity:.45; cursor:not-allowed; transform:none; }
 
-  #status{
-    flex: 1 1 420px;
-    font-weight:750;
-  }
+/* YHTEINEN laatikko kaikille statuksille */
+#status{
+  padding: 2px 6px;
+  border-radius: 8px;
+  line-height: 1.2;        /* estää fonttikohtaisen heilunnan */
+  display: inline-block;  /* vakaa laatikko */
+}
+
+
   #status.good{ color: var(--good); }
   #status.warn{ color: var(--warn); }
   #status.bad{ color: var(--bad); }
@@ -208,10 +221,68 @@
     padding:8px 10px;
   }
 
+.status-w{
+  color: var(--w);
+  background: rgba(0,0,0,.25);
+}
+
+.status-b{
+  color: var(--b);
+  background: rgba(255,255,255,.4);
+}
+
+.status-r{
+  color: var(--r);
+  background: rgba(255,255,255,.06);
+}
+
+.status-neutral{
+  color: var(--text);
+  background: transparent;
+}
+
+
   @media (max-width: 520px){
     #boardWrap{ height: min(54vh, 520px); }
     header{ padding:10px 12px 6px; }
   }
+  
+  /* iOS/iPadOS: estä vaalea "kaistale" ja huomioi safe area */
+html, body{
+  height: 100%;
+  background: var(--bg);              /* varmistaa ettei reunoilla näy valkoista */
+  overscroll-behavior: none;          /* vähentää iOS:n overscroll-efektejä */
+}
+
+/* käytä dynaamista viewportia iOS:llä */
+body{
+  min-height: 100svh;                 /* iOS Safari: varmempi kuin 100vh */
+}
+
+/* koko sivun "taustalevy" varmistaa, että mitään valkoista ei pilkota */
+body::before{
+  content:"";
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(1200px 700px at 25% 10%, #172a44 0%, var(--bg) 55%, #070a0d 100%);
+  z-index: -1;
+}
+
+/* SAFE AREA YLÖS: estää otsikkoa/yläreunaa menemästä loven/yläpalkin alle */
+header{
+  padding-top: calc(10px + env(safe-area-inset-top));
+}
+
+/* vaihtoehtoisesti/ lisäksi voi varmistaa, että pelialue ei nouse liian ylös */
+#boardArea{
+  padding-top: calc(6px + env(safe-area-inset-top));
+}
+
+/* SAFE AREA ALAS: sinulla tämä oli jo panelissa, mutta varmistetaan */
+#panel{
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+}
+
 </style>
 </head>
 
@@ -246,6 +317,11 @@
     <div class="btnRow">
 	      <button id="btnRules">Säännöt</button>
 		        <button id="btnHints" class="primary">Korostukset: ON</button>
+
+      <label class="pill" style="cursor:pointer; user-select:none;">
+        <input type="checkbox" id="aiWhiteChk" />
+        <strong>Tekoäly</strong> (valkoinen)
+      </label>
 
       <button id="btnRandom" class="danger">Arvo lauta</button>
 
@@ -350,6 +426,17 @@
 
   const modalBackdrop = document.getElementById("modalBackdrop");
   const modalClose = document.getElementById("modalClose");
+  const aiWhiteChk = document.getElementById("aiWhiteChk");
+
+  let aiWhiteEnabled = false;
+  if(aiWhiteChk){
+    aiWhiteChk.addEventListener("change", ()=>{
+      aiWhiteEnabled = aiWhiteChk.checked;
+      // jos lauta on jo pinoamisvaiheessa ja valkoisen vuoro, anna tekoälyn jatkaa
+      maybeTriggerAI();
+    });
+  }
+
 
   // ---------- Constants ----------
   function getCss(varName){
@@ -388,11 +475,34 @@
   let history = [];
 
   // ---------- Helpers ----------
-  function setStatus(text, kind){
-    statusEl.textContent = text;
-    statusEl.classList.remove("good","warn","bad");
-    if(kind) statusEl.classList.add(kind);
+
+
+function setStatus(text, kind){
+  statusEl.textContent = text;
+
+  statusEl.classList.remove(
+    "good","warn","bad",
+    "status-w","status-b","status-r","status-neutral"
+  );
+
+  // pelaajavärit
+  if(kind === "W"){
+    statusEl.classList.add("status-w");
+  }else if(kind === "B"){
+    statusEl.classList.add("status-b");
+  }else if(kind === "R"){
+    statusEl.classList.add("status-r");
+
+  // tilaviestit
+  }else if(kind === "good" || kind === "warn" || kind === "bad"){
+    statusEl.classList.add(kind);
+
+  // fallback
+  }else{
+    statusEl.classList.add("status-neutral");
   }
+}
+
   function nameOf(p){ return (p==="W") ? "Valkoinen" : (p==="B") ? "Musta" : "–"; }
   function pieceName(p){
     if(p==="R") return "DVONN";
@@ -440,7 +550,9 @@
 
     updateUI();
     draw();
-    setStatus(`Peruttu. Vuoro: ${nameOf(state.current)}.`, "good");
+    setStatus(`Peruttu. Vuoro: ${nameOf(state.current)}.`, state.current);
+    maybeTriggerAI();
+    maybeAIPlace();
     return true;
   }
 
@@ -450,6 +562,231 @@
       [arr[i],arr[j]] = [arr[j],arr[i]];
     }
     return arr;
+  }
+
+
+  // ---------- AI (valkoinen) ----------
+  function isAITurn(){
+    return aiWhiteEnabled && state && state.phase === PHASE.STACK && state.current === "W";
+  }
+
+
+function maybeTriggerAI(){
+  if(!isAITurn()) return;
+
+  // jos AI on jo käynnissä, merkitse että pitää jatkaa heti perään
+  if(state._aiBusy){
+    state._aiPending = true;
+    return;
+  }
+
+  state._aiBusy = true;
+  state._aiPending = false;
+
+  setTimeout(()=>{
+    try{
+      runAIWhiteMove();
+    } finally {
+      state._aiBusy = false;
+
+      // jos AI:n vuoro tuli taas esim. passin takia, jatka automaattisesti
+      if(state._aiPending){
+        state._aiPending = false;
+        // pieni viive, jotta UI ehtii päivittyä
+        setTimeout(maybeTriggerAI, 0);
+      }
+    }
+  }, 350);
+}
+
+
+  function collectAllMoves(player){
+    const res = [];
+    const ms = allLegalMovesFor(player);
+    for(const m of ms){
+      for(const t of m.targets) res.push({from:m.from, to:t});
+    }
+    return res;
+  }
+
+  function computeControlledCountsFrom(stacks){
+    let w=0,b=0;
+    for(const stack of stacks){
+      if(!stack.length) continue;
+      const owner = stackOwner(stack);
+      if(owner==="W") w += stack.length;
+      else if(owner==="B") b += stack.length;
+    }
+    return {w,b};
+  }
+
+  function pruneDisconnectedOn(stacks){
+    const n = stacks.length;
+    const seen = new Array(n).fill(false);
+    const q = [];
+
+    for(let i=0;i<n;i++){
+      if(stacks[i].length && hasDVONN(stacks[i])){
+        seen[i]=true;
+        q.push(i);
+      }
+    }
+
+    while(q.length){
+      const v = q.shift();
+      for(const nb of state.board.neighbors[v]){
+        if(seen[nb]) continue;
+        if(!stacks[nb].length) continue;
+        seen[nb]=true;
+        q.push(nb);
+      }
+    }
+
+    for(let i=0;i<n;i++){
+      if(stacks[i].length && !seen[i]) stacks[i] = [];
+    }
+  }
+
+function simulateMoveScore(fromId, toId){
+  // --- snapshot ---
+  const stacks0 = cloneStacks(state.stacks);
+
+  // --- tee siirto ---
+  const stacks = cloneStacks(state.stacks);
+  stacks[toId].push(...stacks[fromId]);
+  stacks[fromId] = [];
+  pruneDisconnectedOn(stacks);
+
+  // --- perusmittarit ---
+  const counts = computeControlledCountsFrom(stacks);
+  let score = (counts.w - counts.b) * 1.0;
+
+  // =========================
+  // 1) DVONN-yhteys (kriittinen)
+  // =========================
+  let dvonnConnected = 0;
+  for(const s of stacks){
+    if(s.length && hasDVONN(s)) dvonnConnected++;
+  }
+  score += dvonnConnected * 0.6;
+
+  // =========================
+  // 2) Pinojen laatu
+  // =========================
+  for(const s of stacks){
+    if(!s.length) continue;
+    const h = s.length;
+    const owner = stackOwner(s);
+
+    // hyvät työpinot
+    if(h >= 2 && h <= 4){
+      if(owner === "W") score += 0.25;
+      else score -= 0.25;
+    }
+
+    // liian korkeat pinot aikaisin = huono
+    if(h >= 7){
+      if(owner === "W") score -= 0.35;
+      else score += 0.35;
+    }
+  }
+
+  // =========================
+  // 3) Liikkuvuus (mobility)
+  // =========================
+  const savedStacks = state.stacks;
+  state.stacks = stacks;
+
+  const mobW = allLegalMovesFor("W").length;
+  const mobB = allLegalMovesFor("B").length;
+
+  score += mobW * 0.15;
+  score -= mobB * 0.15;
+
+  // =========================
+  // 4) Pelivaihekohtainen säätö
+  // =========================
+  let nonEmpty = 0;
+  for(const s of stacks) if(s.length) nonEmpty++;
+
+  if(nonEmpty <= 12){
+    // loppupeli: lukitse omat pinot
+    for(const s of stacks){
+      if(!s.length) continue;
+      if(stackOwner(s) === "W" && allLegalMovesFor("W").length === 0){
+        score += s.length * 0.4;
+      }
+    }
+  }
+
+  // =========================
+  // 5) 1-ply vastaisku (kevyt)
+  // =========================
+  let worstReply = 0;
+  const replies = collectAllMoves("B");
+
+  if(replies.length){
+    let min = Infinity;
+    for(const r of replies){
+      const snap2 = cloneStacks(stacks);
+
+      snap2[r.to].push(...snap2[r.from]);
+      snap2[r.from] = [];
+      pruneDisconnectedOn(snap2);
+
+      const c2 = computeControlledCountsFrom(snap2);
+      const s2 = (c2.w - c2.b);
+
+      if(s2 < min) min = s2;
+    }
+    worstReply = min;
+  }
+
+  score += worstReply * 0.4;
+
+  // --- palauta tila ---
+  state.stacks = savedStacks;
+
+  return score;
+}
+
+
+  function runAIWhiteMove(){
+    if(!isAITurn()) return;
+
+    // jos ei siirtoja, pass/logiikka hoituu normaalisti
+    const moves = collectAllMoves("W");
+    if(!moves.length){
+      maybeAutoPassOrEnd();
+      return;
+    }
+
+    let best = null;
+    let bestScore = -Infinity;
+
+    for(const m of moves){
+      const s = simulateMoveScore(m.from, m.to);
+      if(s > bestScore){
+        bestScore = s;
+        best = m;
+      }
+    }
+
+    if(!best){
+      maybeAutoPassOrEnd();
+      return;
+    }
+
+    // tee siirto oikeasti
+    pushSnapshot();
+    moveStack(best.from, best.to);
+
+    state.current = "B";
+    updateUI();
+    draw();
+
+    // ihmisen vuoro / tai jatkopassi
+    maybeAutoPassOrEnd();
   }
 
   // ---------- Build board coords ----------
@@ -535,8 +872,9 @@
 
     resizeAndLayout();
     updateUI();
-    setStatus("Aseta DVONN (Valkoinen).", "good");
+    setStatus("Aseta DVONN (Valkoinen).", "W");
     draw();
+    maybeAIPlace();
   }
 
   function syncCounts(){
@@ -551,6 +889,32 @@
     bLeftEl.textContent = String(b);
     rLeftEl.textContent = String(r);
   }
+
+  function maybeAIPlace(){
+    if(!aiWhiteEnabled) return;
+    if(state.phase !== PHASE.PLACE) return;
+
+    const step = state.placementSeq[state.placeIndex];
+    if(!step || step.player !== "W") return;
+
+    // valitse satunnainen vapaa paikka
+    const empties = [];
+    for(let i=0;i<state.stacks.length;i++){
+      if(state.stacks[i].length===0) empties.push(i);
+    }
+    if(!empties.length) return;
+
+    setTimeout(()=>{
+      // varmistus ettei tila ehtinyt vaihtua
+      if(!aiWhiteEnabled || state.phase !== PHASE.PLACE) return;
+      const step2 = state.placementSeq[state.placeIndex];
+      if(!step2 || step2.player !== "W") return;
+
+      const id = empties[(Math.random()*empties.length)|0];
+      handlePlace(id);
+    }, 250);
+  }
+
 
   function randomizeBoardAndStart(){
     history = [];
@@ -573,8 +937,9 @@
 
     updateUI();
     draw();
-    setStatus("Lauta arvottu. Valkoinen aloittaa pinoamisen.", "good");
+    setStatus("Lauta arvottu. Valkoinen aloittaa pinoamisen.", "W");
     maybeAutoPassOrEnd();
+    maybeTriggerAI();
   }
 
   // ---------- Move rules ----------
@@ -743,7 +1108,8 @@
     const moves = allLegalMovesFor(state.current);
     if(moves.length){
       state.consecutiveNoMove = 0;
-      setStatus(`Valitse siirrettävä oma pino (${nameOf(state.current)}).`, "good");
+      setStatus(`Valitse siirrettävä oma pino (${nameOf(state.current)}).`, state.current);
+      maybeTriggerAI();
       return;
     }
 
@@ -756,12 +1122,20 @@
       return;
     }
 
-    setStatus(`${nameOf(state.current)} ei voi siirtää → vuoro siirtyy (${nameOf(other)}).`, "warn");
-    state.current = other;
-    updateUI();
-    draw();
+setStatus(`${nameOf(state.current)} ei voi siirtää → vuoro siirtyy (${nameOf(other)}).`, "warn");
+state.current = other;
+updateUI();
+draw();
 
-    maybeAutoPassOrEnd();
+if(isAITurn()){
+  state._aiPending = true; // varmistaa jatkon vaikka _aiBusy olisi vielä päällä
+  maybeTriggerAI();
+  return;
+}
+
+maybeAutoPassOrEnd();
+
+
   }
 
   function endGame(){
@@ -783,6 +1157,7 @@
   // ---------- Input ----------
   function onBoardClick(px, py){
     if(state.phase === PHASE.OVER) return;
+    if(isAITurn()) return;
 
     const hit = hitTest(px, py);
     if(hit == null) return;
@@ -814,8 +1189,9 @@
 
       updateUI();
       draw();
-      setStatus(`Asettelu valmis. ${nameOf(state.current)} aloittaa pinoamisen.`, "good");
+      setStatus(`Asettelu valmis. ${nameOf(state.current)} aloittaa pinoamisen.`, state.current);
       maybeAutoPassOrEnd();
+      maybeTriggerAI();
       return;
     }
 
@@ -823,7 +1199,8 @@
     draw();
 
     const next = state.placementSeq[state.placeIndex];
-    setStatus(`Aseta ${pieceName(next.piece)} (${nameOf(next.player)}).`, "good");
+    setStatus(`Aseta ${pieceName(next.piece)} (${nameOf(next.player)}).`, next.player);
+    maybeAIPlace();
   }
 
   function handleStackClick(id){
@@ -859,7 +1236,8 @@
       state.legalTargets.clear();
       updateUI();
       draw();
-      setStatus(`Valitse siirrettävä oma pino (${nameOf(state.current)}).`, "good");
+      setStatus(`Valitse siirrettävä oma pino (${nameOf(state.current)}).`, state.current);
+      maybeTriggerAI();
       return;
     }
 
